@@ -193,8 +193,9 @@
       return;
     }
 
-    // Sizing: 45px at 1152px width (scales proportionally for other resolutions)
-    const fontSize = Math.max(14, Math.round((w * 45) / 1152));
+    // Sizing: 45px at 1152px short side (stable when photo is rotated)
+    const shortSide = Math.min(w, h);
+    const fontSize = Math.max(14, Math.round((shortSide * 45) / 1152));
     const lineHeight = Math.round(fontSize * 1.35);
     const margin = 0;
     const maxTextWidth = Math.max(50, Math.round(w * 0.98));
