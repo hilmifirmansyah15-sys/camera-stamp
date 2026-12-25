@@ -5,6 +5,7 @@
   const video = document.getElementById('video');
   const canvas = document.getElementById('canvas');
   const placeholder = document.getElementById('placeholder');
+  const cameraControls = document.getElementById('cameraControls');
   const statusEl = document.getElementById('status');
   const sourceBadge = document.getElementById('sourceBadge');
 
@@ -84,17 +85,20 @@
     video.classList.add('show');
     canvas.classList.remove('show');
     placeholder.classList.add('hidden');
+    cameraControls.classList.remove('hidden');
   }
 
   function showCanvas() {
     canvas.classList.add('show');
     video.classList.remove('show');
     placeholder.classList.add('hidden');
+    cameraControls.classList.add('hidden');
   }
 
   function showPlaceholder() {
     canvas.classList.remove('show');
     placeholder.classList.remove('hidden');
+    cameraControls.classList.add('hidden');
   }
 
   function updateActionButtons() {
@@ -368,6 +372,8 @@
       updateActionButtons();
       if (originalImage) {
         showCanvas();
+      } else {
+        showPlaceholder();
       }
     }
   }
