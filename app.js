@@ -5,7 +5,9 @@
   const video = document.getElementById('video');
   const canvas = document.getElementById('canvas');
   const placeholder = document.getElementById('placeholder');
+  const previewWrap = document.getElementById('previewWrap');
   const cameraControls = document.getElementById('cameraControls');
+  const btnRatio = document.getElementById('btnRatio');
   const statusEl = document.getElementById('status');
   const sourceBadge = document.getElementById('sourceBadge');
 
@@ -32,6 +34,9 @@
   let originalImage = null; // Image object of the currently loaded/captured photo (no stamp)
   let originalFileName = 'foto';
   let sourceType = null; // 'camera' | 'file' | null
+
+  const RATIOS = ['3:4', '9:16', '1:1'];
+  let ratioIndex = 0;
 
   const LOCATION_HISTORY_KEY = 'camera-stamp:location-history';
   const LOCATION_HISTORY_LIMIT = 20;
@@ -80,7 +85,19 @@
     sourceBadge.className = 'badge' + (kind ? ' ' + kind : '');
   }
 
+  function currentRatio() {
+    return RATIOS[ratioIndex];
+  }
+
+  function syncRatioUi() {
+    btnRatio.textContent = currentRatio();
+    previewWrap.classList.remove('ratio-3-4', 'ratio-9-16', 'ratio-1-1');
+    previewWrap.classList.add('ratio-' + currentRatio().replace(':', '-'));
+  }
+
   function showVideo() {
+    previewWrap.classList.add('camera-mode');
+    syncRatioUi();
     video.classList.add('show');
     canvas.classList.remove('show');
     placeholder.classList.add('hidden');
@@ -88,6 +105,9 @@
   }
 
   function showCanvas() {
+    // Captured camera photos keep the selected ratio; old photos stay untouched.
+    previewWrap.classList.toggle('camera-mode', sourceType === 'camera');
+    syncRatioUi();
     canvas.classList.add('show');
     video.classList.remove('show');
     placeholder.classList.add('hidden');
@@ -95,6 +115,7 @@
   }
 
   function showPlaceholder() {
+    previewWrap.classList.remove('camera-mode');
     canvas.classList.remove('show');
     placeholder.classList.remove('hidden');
     cameraControls.classList.add('hidden');
@@ -111,6 +132,7 @@
     const hasStream = !!stream;
     btnCapture.disabled = !hasStream;
     btnSwitchCamera.disabled = !hasStream;
+    btnRatio.disabled = !hasStream;
     btnApply.disabled = !hasImage;
     btnDownload.disabled = !hasImage;
     syncCameraButton();
@@ -400,6 +422,13 @@
     await startCamera();
   }
 
+  function cycleRatio() {
+    if (!stream) return;
+    ratioIndex = (ratioIndex + 1) % RATIOS.length;
+    syncRatioUi();
+    setStatus('Rasio foto diubah ke ' + currentRatio() + '.', 'success');
+  }
+
   function capturePhoto() {
     if (!stream) {
       setStatus('Kamera belum aktif.', 'error');
@@ -413,18 +442,30 @@
       return;
     }
 
-    // Capture current frame to a data URL, then load as originalImage
-    const temp = document.createElement('canvas');
-    temp.width = vw;
-    temp.height = vh;
-    const tctx = temp.getContext('2d');
+    // Center-crop the current frame to the selected ratio (3:4 / 9:16 / 1:1)
+    const [rw, rh] = currentRatio().split(':').map(Number);
+    const scale = Math.min(vw / rw, vh / rh);
+    const cropW = Math.max(1, Math.floor(rw * scale));
+    const cropH = Math.max(1, Math.floor(rh * scale));
+    const sx = Math.round((vw - cropW) / 2);
+    const sy = Math.round((vh - cropH) / 2);
+
+    const frame = document.createElement('canvas');
+    frame.width = vw;
+    frame.height = vh;
+    const fctx = frame.getContext('2d');
 
     // If using front camera, mirror the captured image to match the preview
     if (facingMode === 'user') {
-      tctx.translate(vw, 0);
-      tctx.scale(-1, 1);
+      fctx.translate(vw, 0);
+      fctx.scale(-1, 1);
     }
-    tctx.drawImage(video, 0, 0, vw, vh);
+    fctx.drawImage(video, 0, 0, vw, vh);
+
+    const temp = document.createElement('canvas');
+    temp.width = cropW;
+    temp.height = cropH;
+    temp.getContext('2d').drawImage(frame, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
 
     const dataUrl = temp.toDataURL('image/jpeg', 0.95);
     loadImageFromSrc(dataUrl, 'kamera', 'camera')
@@ -617,6 +658,7 @@
   btnStartCamera.addEventListener('click', toggleCamera);
   btnCapture.addEventListener('click', capturePhoto);
   btnSwitchCamera.addEventListener('click', switchCamera);
+  btnRatio.addEventListener('click', cycleRatio);
   btnNow.addEventListener('click', setToday);
   btnLocation.addEventListener('click', fetchLocation);
   btnApply.addEventListener('click', () => {
@@ -677,6 +719,7 @@
     datePicker.value = toISODateLocal(new Date());
     renderLocationHistory();
     updateActionButtons();
+    syncRatioUi();
     showPlaceholder();
     setBadge('Belum ada foto', '');
     setStatus('Siap. Buka kamera atau pilih foto lama.', '');

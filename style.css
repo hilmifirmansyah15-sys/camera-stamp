@@ -166,6 +166,10 @@ body {
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
+.preview-wrap.camera-mode.ratio-3-4 { aspect-ratio: 3 / 4; }
+.preview-wrap.camera-mode.ratio-9-16 { aspect-ratio: 9 / 16; }
+.preview-wrap.camera-mode.ratio-1-1 { aspect-ratio: 1 / 1; }
+
 #video,
 #canvas {
   display: none;
@@ -174,6 +178,13 @@ body {
   max-height: 72vh;
   object-fit: contain;
   background: #05070c;
+}
+
+.preview-wrap.camera-mode #video.show {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
 }
 
 #video.show,
@@ -237,7 +248,8 @@ body {
 }
 
 .btn-shutter,
-.btn-switch {
+.btn-switch,
+.btn-ratio {
   pointer-events: auto;
   appearance: none;
   cursor: pointer;
@@ -275,6 +287,24 @@ body {
   border-radius: 18px;
 }
 
+.btn-ratio {
+  position: absolute;
+  left: 18px;
+  bottom: calc(env(safe-area-inset-bottom) + 33px);
+  min-width: 46px;
+  height: 46px;
+  padding: 0 10px;
+  border-radius: 14px;
+  color: #ffffff;
+  background: rgba(30, 30, 34, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
 .btn-switch {
   position: absolute;
   right: 18px;
@@ -295,7 +325,8 @@ body {
 }
 
 .btn-shutter:disabled,
-.btn-switch:disabled {
+.btn-switch:disabled,
+.btn-ratio:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
