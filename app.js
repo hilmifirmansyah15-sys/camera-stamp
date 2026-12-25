@@ -101,6 +101,12 @@
     cameraControls.classList.add('hidden');
   }
 
+  function syncCameraButton() {
+    const isOpen = !!stream;
+    btnStartCamera.textContent = isOpen ? 'Tutup Kamera' : 'Buka Kamera';
+    btnStartCamera.classList.toggle('btn-camera-open', isOpen);
+  }
+
   function updateActionButtons() {
     const hasImage = !!originalImage;
     const hasStream = !!stream;
@@ -108,6 +114,7 @@
     btnSwitchCamera.disabled = !hasStream;
     btnApply.disabled = !hasImage;
     btnDownload.disabled = !hasImage;
+    syncCameraButton();
   }
 
   function getStampLines() {
@@ -368,6 +375,7 @@
     }
     video.srcObject = null;
     video.classList.remove('mirrored');
+    syncCameraButton();
     if (updateUi !== false) {
       updateActionButtons();
       if (originalImage) {
@@ -375,6 +383,16 @@
       } else {
         showPlaceholder();
       }
+    }
+  }
+
+  function toggleCamera() {
+    if (stream) {
+      stopCamera();
+      setBadge(originalImage ? 'Foto siap' : 'Belum ada foto', originalImage ? 'photo' : '');
+      setStatus('Kamera ditutup.', 'success');
+    } else {
+      startCamera();
     }
   }
 
@@ -594,7 +612,7 @@
   }
 
   // ---------- Events ----------
-  btnStartCamera.addEventListener('click', startCamera);
+  btnStartCamera.addEventListener('click', toggleCamera);
   btnCapture.addEventListener('click', capturePhoto);
   btnSwitchCamera.addEventListener('click', switchCamera);
   btnNow.addEventListener('click', setNow);

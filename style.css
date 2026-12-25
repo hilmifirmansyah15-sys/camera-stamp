@@ -333,6 +333,22 @@ body {
   margin-top: 12px;
 }
 
+.divider {
+  height: 1px;
+  border: 0;
+  margin: 16px 0;
+  background: var(--hairline);
+}
+
+.btn-camera-open {
+  background: linear-gradient(180deg, rgba(255, 69, 58, 0.9), rgba(220, 48, 38, 0.9));
+  box-shadow: 0 8px 22px rgba(255, 69, 58, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.btn-camera-open:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 96, 86, 0.95), rgba(235, 62, 52, 0.95));
+}
+
 .btn {
   appearance: none;
   border: 1px solid var(--hairline-strong);
@@ -499,13 +515,9 @@ body {
   }
 
   .main {
-    grid-template-columns: 1.25fr 0.75fr;
+    grid-template-columns: 1.05fr 0.95fr;
     align-items: start;
     gap: 18px;
-  }
-
-  .preview-panel {
-    grid-row: span 2;
   }
 
   .preview-wrap {
