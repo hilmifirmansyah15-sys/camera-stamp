@@ -527,37 +527,50 @@
       return;
     }
 
-    setStatus('Mengambil lokasi saat ini...', '');
     btnLocation.disabled = true;
+    setStatus('Mengambil lokasi (mode cepat)...', '');
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = pos.coords.latitude;
-        const lon = pos.coords.longitude;
-        const latStr = lat.toFixed(6);
-        const lonStr = lon.toFixed(6);
-        // Keep any existing manual text? No: button means "use current location".
-        // But we preserve manual editing by just setting the value (user can edit after).
-        locationInput.value = `${latStr}, ${lonStr}`;
-        rememberLocation(locationInput.value);
-        if (originalImage) render();
-        setStatus('Lokasi berhasil diambil (koordinat GPS) dan disimpan ke daftar.', 'success');
-        btnLocation.disabled = false;
-      },
-      (err) => {
-        console.error(err);
-        let msg = 'Gagal mengambil lokasi.';
-        if (err && err.code === err.PERMISSION_DENIED) msg = 'Izin lokasi ditolak. Izinkan akses lokasi di browser.';
-        else if (err && err.code === err.POSITION_UNAVAILABLE) msg = 'Lokasi tidak tersedia.';
-        else if (err && err.code === err.TIMEOUT) msg = 'Permintaan lokasi timeout. Coba lagi.';
-        setStatus(msg, 'error');
-        btnLocation.disabled = false;
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 60000
+    const onSuccess = (pos) => {
+      const latStr = pos.coords.latitude.toFixed(6);
+      const lonStr = pos.coords.longitude.toFixed(6);
+      // Button means "use current location"; user can still edit the text afterwards.
+      locationInput.value = `${latStr}, ${lonStr}`;
+      rememberLocation(locationInput.value);
+      if (originalImage) render();
+      setStatus('Lokasi berhasil diambil dan disimpan ke daftar.', 'success');
+      btnLocation.disabled = false;
+    };
+
+    const onError = (err) => {
+      console.error(err);
+      const canRetry = err && (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE);
+      if (canRetry) {
+        // Fallback: force a fresh fix with a longer wait (no cached position).
+        setStatus('Mencoba ulang lokasi...', '');
+        navigator.geolocation.getCurrentPosition(
+          onSuccess,
+          (err2) => {
+            console.error(err2);
+            let msg = 'Gagal mengambil lokasi. Pastikan GPS/internet aktif, atau ketik lokasi manual.';
+            if (err2 && err2.code === err2.PERMISSION_DENIED) msg = 'Izin lokasi ditolak. Izinkan akses lokasi di browser.';
+            setStatus(msg, 'error');
+            btnLocation.disabled = false;
+          },
+          { enableHighAccuracy: false, timeout: 25000, maximumAge: 0 }
+        );
+        return;
       }
+      let msg = 'Gagal mengambil lokasi. Pastikan GPS/internet aktif, atau ketik lokasi manual.';
+      if (err && err.code === err.PERMISSION_DENIED) msg = 'Izin lokasi ditolak. Izinkan akses lokasi di browser.';
+      setStatus(msg, 'error');
+      btnLocation.disabled = false;
+    };
+
+    // Fast mode by default: Wi-Fi/cell + GPS, allows recent cached fix.
+    navigator.geolocation.getCurrentPosition(
+      onSuccess,
+      onError,
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }
     );
   }
 
