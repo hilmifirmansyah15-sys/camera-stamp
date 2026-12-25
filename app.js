@@ -1,0 +1,659 @@
+(() => {
+  'use strict';
+
+  // DOM
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const placeholder = document.getElementById('placeholder');
+  const statusEl = document.getElementById('status');
+  const sourceBadge = document.getElementById('sourceBadge');
+
+  const btnStartCamera = document.getElementById('btnStartCamera');
+  const btnCapture = document.getElementById('btnCapture');
+  const btnSwitchCamera = document.getElementById('btnSwitchCamera');
+  const btnNow = document.getElementById('btnNow');
+  const btnLocation = document.getElementById('btnLocation');
+  const btnApply = document.getElementById('btnApply');
+  const btnDownload = document.getElementById('btnDownload');
+  const btnClearHistory = document.getElementById('btnClearHistory');
+
+  const fileInput = document.getElementById('fileInput');
+  const timeInput = document.getElementById('timeInput');
+  const datePicker = document.getElementById('datePicker');
+  const locationInput = document.getElementById('locationInput');
+  const locationHistory = document.getElementById('locationHistory');
+  const positionSelect = document.getElementById('positionSelect');
+
+  const ctx = canvas.getContext('2d');
+
+  // State
+  let stream = null;
+  let facingMode = 'environment'; // 'environment' | 'user'
+  let originalImage = null; // Image object of the currently loaded/captured photo (no stamp)
+  let originalFileName = 'foto';
+  let sourceType = null; // 'camera' | 'file' | null
+
+  const LOCATION_HISTORY_KEY = 'camera-stamp:location-history';
+  const LOCATION_HISTORY_LIMIT = 20;
+  const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const MONTH_NAMES = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+  ];
+
+  // ---------- Utilities ----------
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function formatIndonesianDate(date) {
+    const d = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(d.getTime())) return '';
+    const dayName = DAY_NAMES[d.getDay()];
+    const day = d.getDate();
+    const monthName = MONTH_NAMES[d.getMonth()];
+    const year = d.getFullYear();
+    return `${dayName}, ${day} ${monthName} ${year}`;
+  }
+
+  function formatIndonesianDateFromISO(isoDate) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (Number.isNaN(dt.getTime())) return '';
+    return formatIndonesianDate(dt);
+  }
+
+  function toISODateLocal(date) {
+    const d = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+
+  function setStatus(message, type) {
+    statusEl.textContent = message;
+    statusEl.className = 'status' + (type ? ' ' + type : '');
+  }
+
+  function setBadge(text, kind) {
+    sourceBadge.textContent = text;
+    sourceBadge.className = 'badge' + (kind ? ' ' + kind : '');
+  }
+
+  function showVideo() {
+    video.classList.add('show');
+    canvas.classList.remove('show');
+    placeholder.classList.add('hidden');
+  }
+
+  function showCanvas() {
+    canvas.classList.add('show');
+    video.classList.remove('show');
+    placeholder.classList.add('hidden');
+  }
+
+  function showPlaceholder() {
+    canvas.classList.remove('show');
+    placeholder.classList.remove('hidden');
+  }
+
+  function updateActionButtons() {
+    const hasImage = !!originalImage;
+    const hasStream = !!stream;
+    btnCapture.disabled = !hasStream;
+    btnSwitchCamera.disabled = !hasStream;
+    btnApply.disabled = !hasImage;
+    btnDownload.disabled = !hasImage;
+  }
+
+  function getStampLines() {
+    const timeText = (timeInput.value || '').trim();
+    const locationText = (locationInput.value || '').trim();
+    const lines = [];
+    if (locationText) lines.push(locationText);
+    if (timeText) lines.push(timeText);
+    if (lines.length === 0) lines.push('Tanpa stempel (isi waktu/lokasi)');
+    return { timeText, locationText, lines };
+  }
+
+  function getSafeFileBaseName() {
+    const base = (originalFileName || 'foto').replace(/\.[^.]+$/, '');
+    const cleaned = base.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    return cleaned || 'foto';
+  }
+
+  function makeDownloadName() {
+    const base = getSafeFileBaseName();
+    const now = new Date();
+    const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+    return `${base}-stempel-${stamp}.jpg`;
+  }
+
+  // ---------- Drawing ----------
+  function wrapTextLines(ctx2, text, maxWidth) {
+    // Wrap by words; fall back to hard-break for very long tokens.
+    const paragraphs = String(text).split(/\n/);
+    const lines = [];
+
+    for (const para of paragraphs) {
+      const words = para.split(/\s+/).filter(Boolean);
+      if (words.length === 0) {
+        // keep empty line as spacing only if there was explicit newline content
+        continue;
+      }
+      let current = '';
+      for (const word of words) {
+        const candidate = current ? current + ' ' + word : word;
+        if (ctx2.measureText(candidate).width <= maxWidth) {
+          current = candidate;
+        } else {
+          if (current) lines.push(current);
+          // Hard-break long single word
+          if (ctx2.measureText(word).width > maxWidth) {
+            let chunk = '';
+            for (const ch of word) {
+              const next = chunk + ch;
+              if (ctx2.measureText(next).width <= maxWidth || chunk === '') {
+                chunk = next;
+              } else {
+                lines.push(chunk);
+                chunk = ch;
+              }
+            }
+            current = chunk;
+          } else {
+            current = word;
+          }
+        }
+      }
+      if (current) lines.push(current);
+    }
+
+    return lines.length > 0 ? lines : [String(text)];
+  }
+
+  function drawStampOnCanvas() {
+    if (!originalImage) return;
+
+    const img = originalImage;
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return;
+
+    canvas.width = w;
+    canvas.height = h;
+
+    // Draw original photo first
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const { timeText, locationText, lines: rawLines } = getStampLines();
+    // If both empty, skip drawing stamp but keep the photo
+    if (!timeText && !locationText) {
+      return;
+    }
+
+    // Sizing: 45px at 1152px width (scales proportionally for other resolutions)
+    const fontSize = Math.max(14, Math.round((w * 45) / 1152));
+    const lineHeight = Math.round(fontSize * 1.35);
+    const margin = 0;
+    const maxTextWidth = Math.max(50, Math.round(w * 0.98));
+
+    ctx.font = `500 ${fontSize}px 'Droid Sans Mono', monospace`;
+    ctx.textBaseline = 'top';
+
+    // Wrap each logical line
+    const wrapped = [];
+    for (const line of rawLines) {
+      const parts = wrapTextLines(ctx, line, maxTextWidth);
+      for (const p of parts) wrapped.push(p);
+    }
+
+    // Limit to avoid covering the whole photo
+    const maxLines = 6;
+    let lines = wrapped.slice(0, maxLines);
+    if (wrapped.length > maxLines) {
+      const last = lines[maxLines - 1];
+      lines[maxLines - 1] = last.replace(/\s*$/, '') + '…';
+    }
+
+    const position = positionSelect.value || 'bottom-right';
+    const isRight = position.includes('right');
+    const isBottom = position.includes('bottom');
+    const totalHeight = lineHeight * lines.length;
+
+    const x = isRight ? (w - margin) : margin;
+    let y = isBottom ? (h - margin - totalHeight) : margin;
+
+    // Text only (no background, no shadow, medium weight ~500)
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = isRight ? 'right' : 'left';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(0.2, fontSize * 0.006);
+    ctx.strokeStyle = '#ffffff';
+
+    for (const line of lines) {
+      ctx.strokeText(line, x, y);
+      ctx.fillText(line, x, y);
+      y += lineHeight;
+    }
+
+    ctx.textAlign = 'left';
+  }
+
+  function render() {
+    if (!originalImage) return;
+    drawStampOnCanvas();
+    showCanvas();
+    updateActionButtons();
+  }
+
+  // ---------- Image loading ----------
+  function loadImageFromSrc(src, name, typeLabel) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        originalImage = img;
+        originalFileName = name || 'foto';
+        sourceType = typeLabel || 'file';
+        render();
+        resolve(img);
+      };
+      img.onerror = () => reject(new Error('Gagal memuat gambar.'));
+      img.src = src;
+    });
+  }
+
+  async function handleFileSelect(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setStatus('File yang dipilih bukan gambar.', 'error');
+      fileInput.value = '';
+      return;
+    }
+
+    setStatus('Memuat foto...', '');
+    const reader = new FileReader();
+    reader.onerror = () => {
+      setStatus('Gagal membaca file foto.', 'error');
+    };
+    reader.onload = async (e) => {
+      try {
+        await loadImageFromSrc(e.target.result, file.name || 'foto-lama', 'file');
+        setBadge('Foto lama', 'photo');
+        setStatus('Foto lama dimuat. Silakan atur stempel lalu unduh hasil.', 'success');
+        // Keep camera running if active? stop it to free resources and show the photo clearly.
+        stopCamera();
+      } catch (err) {
+        console.error(err);
+        setStatus('Gagal memuat foto. Coba file lain.', 'error');
+      } finally {
+        // allow re-selecting the same file
+        fileInput.value = '';
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ---------- Camera ----------
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('Browser ini tidak mendukung akses kamera (getUserMedia).', 'error');
+      return;
+    }
+
+    // Stop existing stream before starting a new one
+    stopCamera(false);
+
+    setStatus('Meminta izin kamera...', '');
+
+    const constraints = {
+      audio: false,
+      video: {
+        facingMode: { ideal: facingMode },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 }
+      }
+    };
+
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      video.srcObject = stream;
+      await video.play().catch(() => { /* autoplay may be blocked until interaction; it's a click handler */ });
+
+      // Mirror preview for front camera for a natural feel
+      if (facingMode === 'user') {
+        video.classList.add('mirrored');
+      } else {
+        video.classList.remove('mirrored');
+      }
+
+      showVideo();
+      setBadge('Kamera aktif', 'live');
+      setStatus(facingMode === 'user' ? 'Kamera depan aktif. Arahkan kamera lalu ambil foto.' : 'Kamera belakang aktif. Arahkan kamera lalu ambil foto.', 'success');
+    } catch (err) {
+      console.error(err);
+      stream = null;
+      let msg = 'Gagal mengakses kamera.';
+      if (err && err.name === 'NotAllowedError') msg = 'Izin kamera ditolak. Izinkan akses kamera di browser.';
+      else if (err && err.name === 'NotFoundError') msg = 'Kamera tidak ditemukan di perangkat ini.';
+      else if (err && err.name === 'NotReadableError') msg = 'Kamera sedang dipakai aplikasi lain.';
+      else if (err && err.name === 'OverconstrainedError') msg = 'Kamera yang diminta tidak tersedia. Coba ganti kamera.';
+      else if (err && err.name === 'SecurityError') msg = 'Akses kamera butuh konteks aman (HTTPS atau localhost).';
+      setStatus(msg, 'error');
+      // If no photo loaded, show placeholder
+      if (!originalImage) showPlaceholder();
+      else showCanvas();
+    } finally {
+      updateActionButtons();
+    }
+  }
+
+  function stopCamera(updateUi) {
+    if (stream) {
+      for (const track of stream.getTracks()) {
+        try { track.stop(); } catch (_) { /* ignore */ }
+      }
+      stream = null;
+    }
+    video.srcObject = null;
+    video.classList.remove('mirrored');
+    if (updateUi !== false) {
+      updateActionButtons();
+      if (originalImage) {
+        showCanvas();
+      }
+    }
+  }
+
+  async function switchCamera() {
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    await startCamera();
+  }
+
+  function capturePhoto() {
+    if (!stream) {
+      setStatus('Kamera belum aktif.', 'error');
+      return;
+    }
+
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) {
+      setStatus('Video kamera belum siap. Coba sesaat lagi.', 'error');
+      return;
+    }
+
+    // Capture current frame to a data URL, then load as originalImage
+    const temp = document.createElement('canvas');
+    temp.width = vw;
+    temp.height = vh;
+    const tctx = temp.getContext('2d');
+
+    // If using front camera, mirror the captured image to match the preview
+    if (facingMode === 'user') {
+      tctx.translate(vw, 0);
+      tctx.scale(-1, 1);
+    }
+    tctx.drawImage(video, 0, 0, vw, vh);
+
+    const dataUrl = temp.toDataURL('image/jpeg', 0.95);
+    loadImageFromSrc(dataUrl, 'kamera', 'camera')
+      .then(() => {
+        setBadge('Foto dari kamera', 'photo');
+        // Default date to today at capture moment (user can still edit)
+        if (!timeInput.value.trim()) {
+          const today = new Date();
+          timeInput.value = formatIndonesianDate(today);
+          datePicker.value = toISODateLocal(today);
+        }
+        setStatus('Foto berhasil diambil. Stempel bisa diedit sebelum diunduh.', 'success');
+        // Stop camera after capture to save resources; user can reopen if needed
+        stopCamera();
+      })
+      .catch((err) => {
+        console.error(err);
+        setStatus('Gagal mengambil foto dari kamera.', 'error');
+      });
+  }
+
+  // ---------- Date ----------
+  function setToday() {
+    const today = new Date();
+    datePicker.value = toISODateLocal(today);
+    timeInput.value = formatIndonesianDate(today);
+    if (originalImage) render();
+    setStatus('Tanggal diisi dengan hari ini.', 'success');
+  }
+
+  function handleDatePickerChange() {
+    const formatted = formatIndonesianDateFromISO(datePicker.value);
+    if (!formatted) return;
+    timeInput.value = formatted;
+    if (originalImage) render();
+    setStatus('Tanggal diisi dari kalender.', 'success');
+  }
+
+  // ---------- Location history ----------
+  function loadLocationHistory() {
+    try {
+      const raw = localStorage.getItem(LOCATION_HISTORY_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((item) => typeof item === 'string' && item.trim())
+        .map((item) => item.trim())
+        .slice(0, LOCATION_HISTORY_LIMIT);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveLocationHistory(list) {
+    try {
+      localStorage.setItem(LOCATION_HISTORY_KEY, JSON.stringify(list));
+    } catch (err) {
+      console.warn('Gagal menyimpan riwayat lokasi:', err);
+    }
+  }
+
+  function renderLocationHistory() {
+    const items = loadLocationHistory();
+    const previous = locationHistory.value;
+    locationHistory.innerHTML = '';
+
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = items.length
+      ? '-- Pilih lokasi tersimpan --'
+      : '-- Belum ada lokasi tersimpan --';
+    locationHistory.appendChild(placeholder);
+
+    for (const item of items) {
+      const option = document.createElement('option');
+      option.value = item;
+      option.textContent = item;
+      locationHistory.appendChild(option);
+    }
+
+    if (items.includes(previous)) {
+      locationHistory.value = previous;
+    }
+  }
+
+  function rememberLocation(text) {
+    const value = (text || '').trim();
+    if (!value) return false;
+
+    const items = loadLocationHistory();
+    const filtered = items.filter((item) => item.toLowerCase() !== value.toLowerCase());
+    const updated = [value, ...filtered].slice(0, LOCATION_HISTORY_LIMIT);
+
+    const changed = JSON.stringify(updated) !== JSON.stringify(items);
+    if (changed) {
+      saveLocationHistory(updated);
+      renderLocationHistory();
+    }
+    return changed;
+  }
+
+  // ---------- Location ----------
+  function setNow() {
+    setToday();
+  }
+
+  function fetchLocation() {
+    if (!navigator.geolocation) {
+      setStatus('Browser ini tidak mendukung geolokasi.', 'error');
+      return;
+    }
+
+    setStatus('Mengambil lokasi saat ini...', '');
+    btnLocation.disabled = true;
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const latStr = lat.toFixed(6);
+        const lonStr = lon.toFixed(6);
+        // Keep any existing manual text? No: button means "use current location".
+        // But we preserve manual editing by just setting the value (user can edit after).
+        locationInput.value = `${latStr}, ${lonStr}`;
+        rememberLocation(locationInput.value);
+        if (originalImage) render();
+        setStatus('Lokasi berhasil diambil (koordinat GPS) dan disimpan ke daftar.', 'success');
+        btnLocation.disabled = false;
+      },
+      (err) => {
+        console.error(err);
+        let msg = 'Gagal mengambil lokasi.';
+        if (err && err.code === err.PERMISSION_DENIED) msg = 'Izin lokasi ditolak. Izinkan akses lokasi di browser.';
+        else if (err && err.code === err.POSITION_UNAVAILABLE) msg = 'Lokasi tidak tersedia.';
+        else if (err && err.code === err.TIMEOUT) msg = 'Permintaan lokasi timeout. Coba lagi.';
+        setStatus(msg, 'error');
+        btnLocation.disabled = false;
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 60000
+      }
+    );
+  }
+
+  // ---------- Download ----------
+  function downloadResult() {
+    if (!originalImage) {
+      setStatus('Belum ada foto untuk diunduh.', 'error');
+      return;
+    }
+
+    rememberLocation(locationInput.value);
+    // Ensure latest stamp is applied
+    render();
+
+    const filename = makeDownloadName();
+    if (canvas.toBlob) {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          // Fallback
+          triggerDownload(canvas.toDataURL('image/jpeg', 0.92), filename);
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, filename);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatus('Foto hasil stempel berhasil diunduh.', 'success');
+      }, 'image/jpeg', 0.92);
+    } else {
+      triggerDownload(canvas.toDataURL('image/jpeg', 0.92), filename);
+      setStatus('Foto hasil stempel berhasil diunduh.', 'success');
+    }
+  }
+
+  function triggerDownload(href, filename) {
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  // ---------- Events ----------
+  btnStartCamera.addEventListener('click', startCamera);
+  btnCapture.addEventListener('click', capturePhoto);
+  btnSwitchCamera.addEventListener('click', switchCamera);
+  btnNow.addEventListener('click', setNow);
+  btnLocation.addEventListener('click', fetchLocation);
+  btnApply.addEventListener('click', () => {
+    rememberLocation(locationInput.value);
+    render();
+    setStatus('Stempel diterapkan pada pratinjau.', 'success');
+  });
+  btnDownload.addEventListener('click', downloadResult);
+
+  fileInput.addEventListener('change', handleFileSelect);
+
+  // Live preview updates when inputs change (only when an image is loaded)
+  let renderTimer = null;
+  function scheduleRender() {
+    if (!originalImage) return;
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(() => {
+      render();
+    }, 150);
+  }
+
+  datePicker.addEventListener('change', handleDatePickerChange);
+  timeInput.addEventListener('input', scheduleRender);
+  locationInput.addEventListener('input', scheduleRender);
+  locationHistory.addEventListener('change', () => {
+    const selected = locationHistory.value;
+    if (!selected) return;
+    locationInput.value = selected;
+    if (originalImage) render();
+    setStatus('Lokasi dari daftar dipakai. Bisa diedit lagi jika perlu.', 'success');
+  });
+  btnClearHistory.addEventListener('click', () => {
+    saveLocationHistory([]);
+    renderLocationHistory();
+    setStatus('Riwayat lokasi dihapus.', 'success');
+  });
+  positionSelect.addEventListener('change', () => {
+    if (originalImage) {
+      render();
+      setStatus('Posisi stempel diperbarui.', 'success');
+    }
+  });
+
+  // Stop camera when page is hidden/closed
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && stream) {
+      // don't fully stop if user just switched tabs briefly? safer to stop to release camera
+      stopCamera();
+      setBadge(originalImage ? 'Foto siap' : 'Belum ada foto', originalImage ? 'photo' : '');
+      setStatus('Kamera dihentikan saat halaman tidak aktif.', '');
+    }
+  });
+
+  window.addEventListener('beforeunload', () => stopCamera(false));
+
+  // ---------- Init ----------
+  function init() {
+    // Default date to today (Indonesian format) for convenience
+    const today = new Date();
+    datePicker.value = toISODateLocal(today);
+    timeInput.value = formatIndonesianDate(today);
+    renderLocationHistory();
+    updateActionButtons();
+    showPlaceholder();
+    setBadge('Belum ada foto', '');
+    setStatus('Siap. Buka kamera atau pilih foto lama.', '');
+  }
+
+  init();
+})();

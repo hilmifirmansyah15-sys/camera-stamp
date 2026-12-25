@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <title>Camera Stamp</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Droid+Sans+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div>
+        <p class="eyebrow">Web App Kamera</p>
+        <h1>Camera Stamp</h1>
+        <p class="subtitle">Ambil foto baru atau pilih foto lama, lalu tambah/ubah stempel waktu dan lokasi.</p>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="panel preview-panel">
+        <div class="panel-head">
+          <h2>Pratinjau</h2>
+          <span id="sourceBadge" class="badge">Belum ada foto</span>
+        </div>
+
+        <div class="preview-wrap">
+          <video id="video" autoplay playsinline muted></video>
+          <canvas id="canvas"></canvas>
+          <div id="placeholder" class="placeholder">
+            <div class="placeholder-icon">📷</div>
+            <p class="placeholder-title">Belum ada foto</p>
+            <p class="placeholder-text">Buka kamera atau pilih foto lama untuk mulai.</p>
+          </div>
+        </div>
+
+        <p id="status" class="status" role="status" aria-live="polite">Siap.</p>
+      </section>
+
+      <section class="panel controls-panel">
+        <div class="panel-head">
+          <h2>Foto</h2>
+        </div>
+        <div class="button-grid">
+          <button id="btnStartCamera" class="btn btn-primary" type="button">Buka Kamera</button>
+          <button id="btnCapture" class="btn" type="button" disabled>Ambil Foto</button>
+          <button id="btnSwitchCamera" class="btn" type="button" disabled>Ganti Kamera</button>
+          <label class="btn btn-secondary file-label" for="fileInput">
+            Pilih Foto Lama
+            <input id="fileInput" type="file" accept="image/*">
+          </label>
+        </div>
+        <p class="hint">Catatan: kamera dan lokasi butuh izin browser. Jalankan lewat <code>localhost</code> atau HTTPS.</p>
+      </section>
+
+      <section class="panel controls-panel">
+        <div class="panel-head">
+          <h2>Stempel</h2>
+          <p class="panel-sub">Bisa diedit manual sebelum disimpan.</p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="timeInput">Tanggal</label>
+          <div class="input-row">
+            <input id="timeInput" class="input" type="text" placeholder="Contoh: Jumat, 25 Desember 2026" autocomplete="off">
+            <button id="btnNow" class="btn btn-small" type="button">Hari Ini</button>
+          </div>
+          <div class="sub-row">
+            <input id="datePicker" class="input" type="date" aria-label="Pilih tanggal dari kalender">
+            <span class="hint hint-inline">Pilih dari kalender</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label" for="locationInput">Lokasi</label>
+          <div class="input-row">
+            <textarea id="locationInput" class="input textarea" rows="2" placeholder="Contoh: Jakarta Selatan atau -6.200000, 106.816666"></textarea>
+            <button id="btnLocation" class="btn btn-small" type="button">Ambil Lokasi</button>
+          </div>
+          <div class="sub-row">
+            <select id="locationHistory" class="input select" aria-label="Lokasi tersimpan">
+              <option value="">-- Pilih lokasi tersimpan --</option>
+            </select>
+            <button id="btnClearHistory" class="btn btn-small btn-ghost" type="button">Hapus Riwayat</button>
+          </div>
+          <p class="hint">Lokasi bisa diketik bebas (nama tempat/koordinat). Lokasi yang dipakai akan tersimpan di daftar.</p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="positionSelect">Posisi stempel</label>
+          <select id="positionSelect" class="input select">
+            <option value="bottom-right" selected>Bawah Kanan</option>
+            <option value="bottom-left">Bawah Kiri</option>
+            <option value="top-right">Atas Kanan</option>
+            <option value="top-left">Atas Kiri</option>
+          </select>
+        </div>
+
+        <div class="button-grid actions">
+          <button id="btnApply" class="btn btn-primary" type="button" disabled>Terapkan Stempel</button>
+          <button id="btnDownload" class="btn btn-success" type="button" disabled>Unduh Hasil</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>Stempel akan "dibakar" ke gambar hasil unduhan. Foto asli tidak diubah.</p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
