@@ -19,7 +19,6 @@
   const btnClearHistory = document.getElementById('btnClearHistory');
 
   const fileInput = document.getElementById('fileInput');
-  const timeInput = document.getElementById('timeInput');
   const datePicker = document.getElementById('datePicker');
   const locationInput = document.getElementById('locationInput');
   const locationHistory = document.getElementById('locationHistory');
@@ -118,12 +117,12 @@
   }
 
   function getStampLines() {
-    const timeText = (timeInput.value || '').trim();
+    const timeText = formatIndonesianDateFromISO(datePicker.value);
     const locationText = (locationInput.value || '').trim();
     const lines = [];
     if (locationText) lines.push(locationText);
     if (timeText) lines.push(timeText);
-    if (lines.length === 0) lines.push('Tanpa stempel (isi waktu/lokasi)');
+    if (lines.length === 0) lines.push('Tanpa stempel');
     return { timeText, locationText, lines };
   }
 
@@ -431,11 +430,9 @@
     loadImageFromSrc(dataUrl, 'kamera', 'camera')
       .then(() => {
         setBadge('Foto dari kamera', 'photo');
-        // Default date to today at capture moment (user can still edit)
-        if (!timeInput.value.trim()) {
-          const today = new Date();
-          timeInput.value = formatIndonesianDate(today);
-          datePicker.value = toISODateLocal(today);
+        // Default date to today at capture moment (user can still pick another date)
+        if (!datePicker.value) {
+          datePicker.value = toISODateLocal(new Date());
         }
         setStatus('Foto berhasil diambil. Stempel bisa diedit sebelum diunduh.', 'success');
         // Stop camera after capture to save resources; user can reopen if needed
@@ -449,19 +446,15 @@
 
   // ---------- Date ----------
   function setToday() {
-    const today = new Date();
-    datePicker.value = toISODateLocal(today);
-    timeInput.value = formatIndonesianDate(today);
+    datePicker.value = toISODateLocal(new Date());
     if (originalImage) render();
     setStatus('Tanggal diisi dengan hari ini.', 'success');
   }
 
   function handleDatePickerChange() {
-    const formatted = formatIndonesianDateFromISO(datePicker.value);
-    if (!formatted) return;
-    timeInput.value = formatted;
+    if (!formatIndonesianDateFromISO(datePicker.value)) return;
     if (originalImage) render();
-    setStatus('Tanggal diisi dari kalender.', 'success');
+    setStatus('Tanggal diperbarui.', 'success');
   }
 
   // ---------- Location history ----------
@@ -528,10 +521,6 @@
   }
 
   // ---------- Location ----------
-  function setNow() {
-    setToday();
-  }
-
   function fetchLocation() {
     if (!navigator.geolocation) {
       setStatus('Browser ini tidak mendukung geolokasi.', 'error');
@@ -615,7 +604,7 @@
   btnStartCamera.addEventListener('click', toggleCamera);
   btnCapture.addEventListener('click', capturePhoto);
   btnSwitchCamera.addEventListener('click', switchCamera);
-  btnNow.addEventListener('click', setNow);
+  btnNow.addEventListener('click', setToday);
   btnLocation.addEventListener('click', fetchLocation);
   btnApply.addEventListener('click', () => {
     rememberLocation(locationInput.value);
@@ -637,7 +626,6 @@
   }
 
   datePicker.addEventListener('change', handleDatePickerChange);
-  timeInput.addEventListener('input', scheduleRender);
   locationInput.addEventListener('input', scheduleRender);
   locationHistory.addEventListener('change', () => {
     const selected = locationHistory.value;
@@ -672,10 +660,8 @@
 
   // ---------- Init ----------
   function init() {
-    // Default date to today (Indonesian format) for convenience
-    const today = new Date();
-    datePicker.value = toISODateLocal(today);
-    timeInput.value = formatIndonesianDate(today);
+    // Default date to today
+    datePicker.value = toISODateLocal(new Date());
     renderLocationHistory();
     updateActionButtons();
     showPlaceholder();

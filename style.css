@@ -252,6 +252,7 @@ body {
 }
 
 .btn-shutter {
+  grid-column: 2;
   width: 76px;
   height: 76px;
   border-radius: 50%;
@@ -275,6 +276,7 @@ body {
 }
 
 .btn-switch {
+  grid-column: 3;
   justify-self: end;
   width: 46px;
   height: 46px;
