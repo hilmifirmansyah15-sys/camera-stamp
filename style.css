@@ -170,9 +170,22 @@ body {
   container-type: size;
 }
 
-.preview-wrap.camera-mode.ratio-3-4 { aspect-ratio: 3 / 4; }
-.preview-wrap.camera-mode.ratio-9-16 { aspect-ratio: 9 / 16; }
-.preview-wrap.camera-mode.ratio-1-1 { aspect-ratio: 1 / 1; }
+@media (orientation: portrait) {
+  .preview-wrap.camera-mode.ratio-3-4 { aspect-ratio: 3 / 4; }
+  .preview-wrap.camera-mode.ratio-9-16 { aspect-ratio: 9 / 16; }
+  .preview-wrap.camera-mode.ratio-1-1 { aspect-ratio: 1 / 1; }
+}
+
+/* Landscape: full camera frame, no zoom or crop */
+.preview-wrap.camera-mode.full-frame {
+  aspect-ratio: var(--frame-ratio, 16 / 9);
+}
+
+.preview-wrap.camera-mode.full-frame #video.show,
+.preview-wrap.camera-mode.full-frame #video.rot-90,
+.preview-wrap.camera-mode.full-frame #video.rot-270 {
+  object-fit: contain;
+}
 
 #video,
 #canvas {

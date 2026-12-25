@@ -85,14 +85,33 @@
     sourceBadge.className = 'badge' + (kind ? ' ' + kind : '');
   }
 
+  function isLandscape() {
+    return window.innerWidth > window.innerHeight;
+  }
+
   function currentRatio() {
     return RATIOS[ratioIndex];
   }
 
+  function updateFrameRatio() {
+    const vw = video.videoWidth || 16;
+    const vh = video.videoHeight || 9;
+    const deg = getCaptureRotation(vw, vh);
+    const w = (deg === 90 || deg === 270) ? vh : vw;
+    const h = (deg === 90 || deg === 270) ? vw : vh;
+    previewWrap.style.setProperty('--frame-ratio', `${w} / ${h}`);
+  }
+
   function syncRatioUi() {
-    btnRatio.textContent = currentRatio();
-    previewWrap.classList.remove('ratio-3-4', 'ratio-9-16', 'ratio-1-1');
-    previewWrap.classList.add('ratio-' + currentRatio().replace(':', '-'));
+    previewWrap.classList.remove('ratio-3-4', 'ratio-9-16', 'ratio-1-1', 'full-frame');
+    if (isLandscape()) {
+      btnRatio.textContent = 'Penuh';
+      previewWrap.classList.add('full-frame');
+      updateFrameRatio();
+    } else {
+      btnRatio.textContent = currentRatio();
+      previewWrap.classList.add('ratio-' + currentRatio().replace(':', '-'));
+    }
   }
 
   function showVideo() {
@@ -132,7 +151,7 @@
     const hasStream = !!stream;
     btnCapture.disabled = !hasStream;
     btnSwitchCamera.disabled = !hasStream;
-    btnRatio.disabled = !hasStream;
+    btnRatio.disabled = !hasStream || isLandscape();
     btnApply.disabled = !hasImage;
     btnDownload.disabled = !hasImage;
     syncCameraButton();
@@ -424,7 +443,7 @@
   }
 
   function cycleRatio() {
-    if (!stream) return;
+    if (!stream || isLandscape()) return;
     ratioIndex = (ratioIndex + 1) % RATIOS.length;
     syncRatioUi();
     setStatus('Rasio foto diubah ke ' + currentRatio() + '.', 'success');
@@ -455,6 +474,10 @@
     const deg = getCaptureRotation(video.videoWidth, video.videoHeight);
     if (deg === 90 || deg === 270) {
       video.classList.add('rot-' + deg);
+    }
+    if (isLandscape()) {
+      updateFrameRatio();
+      syncRatioUi();
     }
   }
 
@@ -502,18 +525,22 @@
     const ow = oriented.width;
     const oh = oriented.height;
 
-    // Center-crop the upright frame to the selected ratio (3:4 / 9:16 / 1:1)
-    const [rw, rh] = currentRatio().split(':').map(Number);
-    const scale = Math.min(ow / rw, oh / rh);
-    const cropW = Math.max(1, Math.floor(rw * scale));
-    const cropH = Math.max(1, Math.floor(rh * scale));
-    const sx = Math.round((ow - cropW) / 2);
-    const sy = Math.round((oh - cropH) / 2);
+    // Landscape: use the full frame as-is (no zoom / no crop).
+    // Portrait: center-crop to the selected ratio (3:4 / 9:16 / 1:1).
+    let temp = oriented;
+    if (!isLandscape()) {
+      const [rw, rh] = currentRatio().split(':').map(Number);
+      const scale = Math.min(ow / rw, oh / rh);
+      const cropW = Math.max(1, Math.floor(rw * scale));
+      const cropH = Math.max(1, Math.floor(rh * scale));
+      const sx = Math.round((ow - cropW) / 2);
+      const sy = Math.round((oh - cropH) / 2);
 
-    const temp = document.createElement('canvas');
-    temp.width = cropW;
-    temp.height = cropH;
-    temp.getContext('2d').drawImage(oriented, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
+      temp = document.createElement('canvas');
+      temp.width = cropW;
+      temp.height = cropH;
+      temp.getContext('2d').drawImage(oriented, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
+    }
 
     const dataUrl = temp.toDataURL('image/jpeg', 0.95);
     loadImageFromSrc(dataUrl, 'kamera', 'camera')
@@ -762,14 +789,20 @@
   window.addEventListener('beforeunload', () => stopCamera(false));
 
   // Keep the preview aligned with device rotation (and with what capturePhoto exports)
+  function syncOrientationUi() {
+    syncVideoOrientation();
+    syncRatioUi();
+    updateActionButtons();
+  }
+
   video.addEventListener('loadedmetadata', () => {
-    if (stream) syncVideoOrientation();
+    if (stream) syncOrientationUi();
   });
   window.addEventListener('orientationchange', () => {
-    if (stream) setTimeout(syncVideoOrientation, 120);
+    if (stream) setTimeout(syncOrientationUi, 120);
   });
   window.addEventListener('resize', () => {
-    if (stream) syncVideoOrientation();
+    if (stream) syncOrientationUi();
   });
 
   // ---------- Init ----------
