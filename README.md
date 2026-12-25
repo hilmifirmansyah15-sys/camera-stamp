@@ -61,6 +61,11 @@ git push -u origin main
 
 GitHub Pages otomatis menyediakan **HTTPS**, jadi kamera dan GPS tetap berfungsi tanpa perlu server di Termux.
 
+## Pasang sebagai aplikasi (PWA)
+Buka `https://hilmifirmansyah15-sys.github.io/camera-stamp/` di Chrome Android, lalu pilih **Menu (⋮) → Install app / Add to Home screen**. App akan tampil dengan ikon sendiri dan layar penuh tanpa address bar.
+
+PWA ini memakai `manifest.json`, ikon `icon-192.png` / `icon-512.png`, dan `sw.js` (network-first: selalu mengambil versi terbaru saat online, tetap bisa dibuka saat offline). Pembaruan kode cukup dengan `git push`, tidak perlu instal ulang.
+
 ## Catatan
 
 - Semua pemrosesan gambar dilakukan **di browser**; foto tidak diunggah ke server mana pun.
