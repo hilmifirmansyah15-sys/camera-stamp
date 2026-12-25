@@ -67,3 +67,4 @@ GitHub Pages otomatis menyediakan **HTTPS**, jadi kamera dan GPS tetap berfungsi
 - Riwayat lokasi tersimpan di perangkat (`localStorage`) dan **terikat domain**: data dari `localhost:8080` tidak akan muncul di domain `username.github.io`.
 - Font **Droid Sans Mono** dimuat dari Google Fonts, sehingga membutuhkan koneksi internet saat pertama kali membuka app (jika offline, browser memakai fallback `monospace`).
 - Link GitHub Pages pada plan gratis bersifat publik.
+# camera-stamp
