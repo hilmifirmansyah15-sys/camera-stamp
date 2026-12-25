@@ -367,6 +367,7 @@
       }
 
       showVideo();
+      syncVideoOrientation();
       setBadge('Kamera aktif', 'live');
       setStatus(facingMode === 'user' ? 'Kamera depan aktif. Arahkan kamera lalu ambil foto.' : 'Kamera belakang aktif. Arahkan kamera lalu ambil foto.', 'success');
     } catch (err) {
@@ -429,6 +430,45 @@
     setStatus('Rasio foto diubah ke ' + currentRatio() + '.', 'success');
   }
 
+  function getOrientationAngle() {
+    if (screen.orientation && typeof screen.orientation.angle === 'number') {
+      return ((screen.orientation.angle % 360) + 360) % 360;
+    }
+    if (typeof window.orientation === 'number') {
+      return ((window.orientation % 360) + 360) % 360;
+    }
+    return 0;
+  }
+
+  // Returns 0 when the camera frame already matches the screen orientation,
+  // or 90 / 270 (degrees clockwise) when it must be rotated for the exported photo.
+  function getCaptureRotation(vw, vh) {
+    if (!vw || !vh) return 0;
+    const screenPortrait = window.innerHeight > window.innerWidth;
+    const framePortrait = vh > vw;
+    if (screenPortrait === framePortrait) return 0;
+    return getOrientationAngle() === 180 ? 270 : 90;
+  }
+
+  function syncVideoOrientation() {
+    video.classList.remove('rot-90', 'rot-270');
+    const deg = getCaptureRotation(video.videoWidth, video.videoHeight);
+    if (deg === 90 || deg === 270) {
+      video.classList.add('rot-' + deg);
+    }
+  }
+
+  function rotateCanvas(src, deg) {
+    const out = document.createElement('canvas');
+    out.width = src.height;
+    out.height = src.width;
+    const octx = out.getContext('2d');
+    octx.translate(out.width / 2, out.height / 2);
+    octx.rotate((deg * Math.PI) / 180);
+    octx.drawImage(src, -src.width / 2, -src.height / 2);
+    return out;
+  }
+
   function capturePhoto() {
     if (!stream) {
       setStatus('Kamera belum aktif.', 'error');
@@ -442,14 +482,6 @@
       return;
     }
 
-    // Center-crop the current frame to the selected ratio (3:4 / 9:16 / 1:1)
-    const [rw, rh] = currentRatio().split(':').map(Number);
-    const scale = Math.min(vw / rw, vh / rh);
-    const cropW = Math.max(1, Math.floor(rw * scale));
-    const cropH = Math.max(1, Math.floor(rh * scale));
-    const sx = Math.round((vw - cropW) / 2);
-    const sy = Math.round((vh - cropH) / 2);
-
     const frame = document.createElement('canvas');
     frame.width = vw;
     frame.height = vh;
@@ -462,10 +494,26 @@
     }
     fctx.drawImage(video, 0, 0, vw, vh);
 
+    // Rotate the frame to the device orientation at capture if the browser
+    // delivered an unrotated sensor frame. The stamp is drawn afterwards,
+    // so both the photo and the text stay upright in the downloaded file.
+    const rotation = getCaptureRotation(vw, vh);
+    const oriented = (rotation === 90 || rotation === 270) ? rotateCanvas(frame, rotation) : frame;
+    const ow = oriented.width;
+    const oh = oriented.height;
+
+    // Center-crop the upright frame to the selected ratio (3:4 / 9:16 / 1:1)
+    const [rw, rh] = currentRatio().split(':').map(Number);
+    const scale = Math.min(ow / rw, oh / rh);
+    const cropW = Math.max(1, Math.floor(rw * scale));
+    const cropH = Math.max(1, Math.floor(rh * scale));
+    const sx = Math.round((ow - cropW) / 2);
+    const sy = Math.round((oh - cropH) / 2);
+
     const temp = document.createElement('canvas');
     temp.width = cropW;
     temp.height = cropH;
-    temp.getContext('2d').drawImage(frame, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
+    temp.getContext('2d').drawImage(oriented, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
 
     const dataUrl = temp.toDataURL('image/jpeg', 0.95);
     loadImageFromSrc(dataUrl, 'kamera', 'camera')
@@ -712,6 +760,17 @@
   });
 
   window.addEventListener('beforeunload', () => stopCamera(false));
+
+  // Keep the preview aligned with device rotation (and with what capturePhoto exports)
+  video.addEventListener('loadedmetadata', () => {
+    if (stream) syncVideoOrientation();
+  });
+  window.addEventListener('orientationchange', () => {
+    if (stream) setTimeout(syncVideoOrientation, 120);
+  });
+  window.addEventListener('resize', () => {
+    if (stream) syncVideoOrientation();
+  });
 
   // ---------- Init ----------
   function init() {
