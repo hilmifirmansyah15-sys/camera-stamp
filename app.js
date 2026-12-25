@@ -198,20 +198,23 @@
     const fontSize = Math.max(14, Math.round((shortSide * 45) / 1152));
     const lineHeight = Math.round(fontSize * 1.35);
     const margin = 0;
-    const maxTextWidth = Math.max(50, Math.round(w * 0.98));
+
+    // Text frame width & height also based on short side (same for camera & old photos)
+    const frameWidth = Math.max(50, Math.round(shortSide * 0.98));
+    const frameHeight = Math.max(lineHeight, Math.round(shortSide * 0.35));
+    const maxLines = Math.max(1, Math.min(6, Math.floor(frameHeight / lineHeight)));
 
     ctx.font = `500 ${fontSize}px 'Droid Sans Mono', monospace`;
     ctx.textBaseline = 'top';
 
-    // Wrap each logical line
+    // Wrap each logical line within the frame width
     const wrapped = [];
     for (const line of rawLines) {
-      const parts = wrapTextLines(ctx, line, maxTextWidth);
+      const parts = wrapTextLines(ctx, line, frameWidth);
       for (const p of parts) wrapped.push(p);
     }
 
-    // Limit to avoid covering the whole photo
-    const maxLines = 6;
+    // Limit to the frame height to avoid covering the whole photo
     let lines = wrapped.slice(0, maxLines);
     if (wrapped.length > maxLines) {
       const last = lines[maxLines - 1];
